@@ -248,13 +248,24 @@
     .pv-card.stack .pv-img { width: 100%; flex: 1; min-height: 0; }
     .pv-img img { width: 100%; height: 100%; object-fit: contain; padding: 3px; mix-blend-mode: multiply; }
     .pv-det {
-      flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
-      overflow: hidden; justify-content: center;
+      flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;
+      overflow: hidden; justify-content: center; padding: 0 6px;
     }
-    .pv-card.stack .pv-det { flex: 0 0 auto; padding-top: 3px; border-top: 1px solid #F1F5F9; }
-    .pv-code { font-weight: 800; font-size: 0.72rem; color: #0F172A; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pv-line { font-size: 0.62rem; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
-    .pv-line b { color: #0F172A; }
+    .pv-card.stack .pv-det { flex: 0 0 auto; padding: 4px 2px 0; border-top: 1px solid #E2E8F0; gap: 2px; }
+    .pv-code {
+      font-weight: 800; font-size: 0.78rem; color: #0F172A; font-family: ui-monospace, monospace;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1.5px solid #E2E8F0;
+    }
+    .pv-card.stack .pv-code { font-size: 0.68rem; padding-bottom: 2px; margin-bottom: 1px; border-bottom-width: 1px; }
+    .pv-kv {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      font-size: 0.62rem; line-height: 1.35; padding-bottom: 3px; border-bottom: 1px solid #F1F5F9;
+    }
+    .pv-kv:last-child { border-bottom: none; padding-bottom: 0; }
+    .pv-card.stack .pv-kv { font-size: 0.56rem; padding-bottom: 1px; gap: 4px; }
+    .pv-k { color: #64748B; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+    .pv-v { color: #0F172A; font-weight: 700; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .toast {
       position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
@@ -817,7 +828,7 @@
 
       grid.innerHTML = sample.map(card => {
         const linesHtml = activeCols.slice(0, maxPreviewLines).map(c =>
-          `<div class="pv-line"><b>${esc(c.label)}:</b> ${esc(card.fields[c.key] ?? "-")}</div>`
+          `<div class="pv-kv"><span class="pv-k">${esc(c.label)}</span><span class="pv-v">${esc(card.fields[c.key] ?? "-")}</span></div>`
         ).join("");
         const imgUrl = `${JEWBRIDGE_BASE}${card.design}.jpg`;
         return `
@@ -1160,32 +1171,98 @@
           pdf.text("No Image", imgBoxX + imgBoxW / 2, imgBoxY + imgBoxH / 2, { align: "center" });
         }
 
-        // Card Title (Design or Variant)
+        // --- Perfectly Aligned & Vertically Centered Spec Block ---
+        const isCompact = (layoutKey === "4x4" || layoutKey === "3x3");
+        const boxTop = style === "side" ? (y + pad) : (imgBoxY + imgBoxH + pad * 0.65);
+        const boxH = Math.max(4, txtMaxY - boxTop);
+
+        // Slightly inset text area for crisp breathing room
+        const innerPadX = style === "side" ? (layoutKey === "1x1" ? 5 : 2.5) : 0.5;
+        const colX = txtX + innerPadX;
+        const colW = Math.max(10, txtW - innerPadX * 2);
+        const colRightX = colX + colW;
+        const labelMaxW = colW * 0.54;
+        const valMaxW = colW * 0.44;
+
+        // Pre-measure all rows so we can vertically center the entire block cleanly
+        const titleTxt = card.subBadge ? `${card.title} (${card.subBadge})` : card.title;
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(titleFs);
+        const titleLine = pdf.splitTextToSize(titleTxt, colW)[0] || titleTxt;
+        const titleH = titleFs * 0.42;
+        const titleGap = isCompact ? 1.8 : (layoutKey === "1x1" ? 5.5 : 3.6);
+
+        // Adaptive row padding: more spacious when fewer headings are selected
+        const baseRowPad = isCompact
+          ? 0.9
+          : (layoutKey === "1x1"
+              ? (activeCols.length <= 4 ? 5.2 : (activeCols.length <= 7 ? 3.8 : 2.6))
+              : (activeCols.length <= 4 ? 3.0 : 1.9));
+
+        pdf.setFontSize(bodyFs);
+        const measuredRows = [];
+        let rowsTotalH = 0;
+        const maxLinesPerCell = isCompact ? 1 : 2;
+
+        for (const col of activeCols) {
+          const valStr = String(card.fields[col.key] ?? "-");
+          pdf.setFont("helvetica", "normal");
+          const lLines = pdf.splitTextToSize(col.label, labelMaxW).slice(0, maxLinesPerCell);
+          pdf.setFont("helvetica", "bold");
+          const vLines = pdf.splitTextToSize(valStr, valMaxW).slice(0, maxLinesPerCell);
+          const nLines = Math.max(lLines.length, vLines.length);
+          const rH = nLines * lineH + baseRowPad;
+
+          if (titleH + titleGap + rowsTotalH + rH > boxH) break;
+          measuredRows.push({ lLines, vLines, nLines, rH });
+          rowsTotalH += rH;
+        }
+
+        const totalBlockH = titleH + (measuredRows.length ? titleGap + rowsTotalH : 0);
+        // Vertically center the whole block inside the details area
+        let cy = boxTop + Math.max(0, (boxH - totalBlockH) / 2) + titleH * 0.82;
+
+        // Draw Title
         pdf.setFont("helvetica", "bold");
         pdf.setFontSize(titleFs);
         pdf.setTextColor(15, 23, 42);
-        const titleTxt = card.subBadge ? `${card.title} (${card.subBadge})` : card.title;
-        const titleLines = pdf.splitTextToSize(titleTxt, txtW);
-        pdf.text(titleLines[0], txtX, txtY);
+        pdf.text(titleLine, colX, cy);
 
-        let cy = txtY + titleFs * 0.45 + (layoutKey === "4x4" ? 0.5 : 1.5);
+        // Clean divider under Title
+        if (measuredRows.length) {
+          const divY = cy + titleGap * 0.42;
+          pdf.setDrawColor(203, 213, 225);
+          pdf.setLineWidth(isCompact ? 0.2 : 0.35);
+          pdf.line(colX, divY, colRightX, divY);
+          cy = divY + titleGap * 0.58 + lineH * 0.72;
+        }
 
-        // Selected Dynamic Columns
+        // Draw Aligned 2-Column Rows (Left Label, Right Bold Value, Hairline Rule)
         pdf.setFontSize(bodyFs);
-        for (const col of activeCols) {
-          if (cy > txtMaxY) break;
-          const val = card.fields[col.key] ?? "-";
-          const fullLine = `${col.label}: ${val}`;
-          const wrapped = pdf.splitTextToSize(fullLine, txtW);
-          const maxLinesForField = (layoutKey === "4x4" || layoutKey === "3x3") ? 1 : 2;
-          for (let ln = 0; ln < Math.min(wrapped.length, maxLinesForField); ln++) {
-            if (cy > txtMaxY) break;
-            pdf.setFont("helvetica", ln === 0 ? "normal" : "normal");
-            pdf.setTextColor(51, 65, 85);
-            pdf.text(wrapped[ln], txtX, cy);
-            cy += lineH;
+        for (let rIdx = 0; rIdx < measuredRows.length; rIdx++) {
+          const row = measuredRows[rIdx];
+          for (let ln = 0; ln < row.nLines; ln++) {
+            const ly = cy + ln * lineH;
+            if (row.lLines[ln]) {
+              pdf.setFont("helvetica", "normal");
+              pdf.setTextColor(100, 116, 139);
+              pdf.text(row.lLines[ln], colX, ly);
+            }
+            if (row.vLines[ln]) {
+              pdf.setFont("helvetica", "bold");
+              pdf.setTextColor(15, 23, 42);
+              pdf.text(row.vLines[ln], colRightX, ly, { align: "right" });
+            }
           }
-          cy += (layoutKey === "4x4" ? 0.3 : 0.9);
+
+          // Subtle row divider between fields
+          if (rIdx < measuredRows.length - 1) {
+            const ruleY = cy + (row.nLines - 1) * lineH + baseRowPad * 0.52;
+            pdf.setDrawColor(238, 242, 246);
+            pdf.setLineWidth(0.18);
+            pdf.line(colX, ruleY, colRightX, ruleY);
+          }
+          cy += row.rH;
         }
       }
 
