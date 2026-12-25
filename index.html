@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Visual PDF Catalog Builder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://jewbridge.titanjew.in" crossorigin>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0B0F14;
+      --surface: #121821;
+      --surface-2: #18202C;
+      --surface-3: #1F2A3A;
+      --canvas: #EDEAE4;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.15);
+      --text: #EEF2F7;
+      --text-2: #A6B4C6;
+      --muted: #6E7F94;
+      --accent: #5FA7BD;
+      --accent-h: #78BDD2;
+      --accent-soft: rgba(95, 167, 189, 0.14);
+      --ok: #3FB97C;
+      --ok-soft: rgba(63, 185, 124, 0.14);
+      --warn: #E2A347;
+      --warn-soft: rgba(226, 163, 71, 0.14);
+      --err: #E06C6C;
+      --err-soft: rgba(224, 108, 108, 0.14);
+      --shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+    }
+
+    [data-theme="light"] {
+      --bg: #E7EBF0;
+      --surface: #F6F8FA;
+      --surface-2: #FFFFFF;
+      --surface-3: #EDF1F5;
+      --canvas: #F4F1EC;
+      --line: rgba(15, 23, 42, 0.08);
+      --line-strong: rgba(15, 23, 42, 0.16);
+      --text: #131C26;
+      --text-2: #475569;
+      --muted: #64748B;
+      --accent: #1F5366;
+      --accent-h: #17404F;
+      --accent-soft: rgba(31, 83, 102, 0.1);
+      --ok: #1E7A4B;
+      --ok-soft: rgba(30, 122, 75, 0.11);
+      --warn: #A86411;
+      --warn-soft: rgba(168, 100, 17, 0.12);
+      --err: #B23A3A;
+      --err-soft: rgba(178, 58, 58, 0.11);
+      --shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+    svg { display: block; flex-shrink: 0; }
+    button, input, select { font-family: inherit; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(18, 24, 33, 0.9); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    [data-theme="light"] .topbar { background: rgba(246, 248, 250, 0.92); }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.92rem;
+    }
+    .brand-title { font-size: 1rem; font-weight: 800; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); }
+
+    /* Buttons */
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--line-strong);
+      padding: 9px 14px; border-radius: 10px; font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      gap: 7px; transition: 0.14s; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--surface-3); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 700; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-h); }
+    .btn-ok { background: var(--ok); color: #fff; border-color: transparent; font-weight: 700; }
+    .btn-danger { background: var(--err-soft); color: var(--err); border-color: transparent; font-weight: 700; }
+    .btn-danger:hover:not(:disabled) { background: var(--err); color: #fff; }
+    .btn-sm { padding: 6px 11px; font-size: 0.75rem; border-radius: 8px; }
+
+    /* Main Workspace Grid */
+    .workspace {
+      max-width: 1400px; width: 100%; margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid; grid-template-columns: 420px 1fr; gap: 22px; align-items: start;
+    }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .sec-title {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+      color: var(--muted); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      border: 1.5px dashed var(--line-strong); border-radius: 14px;
+      background: var(--surface-2); padding: 22px 16px; text-align: center;
+      cursor: pointer; transition: 0.15s; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); }
+    .drop-title { font-size: 0.88rem; font-weight: 700; }
+    .drop-sub { font-size: 0.74rem; color: var(--muted); }
+
+    .file-loaded-box {
+      display: none; background: var(--surface-2); border: 1px solid var(--line-strong);
+      border-radius: 12px; padding: 12px 14px; gap: 10px; flex-direction: column;
+    }
+    .file-loaded-box.show { display: flex; }
+
+    /* Inputs */
+    .fld-lbl { display: block; font-size: 0.72rem; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+    .fld-inp {
+      width: 100%; padding: 9px 12px; background: var(--surface-2);
+      border: 1px solid var(--line-strong); color: var(--text); border-radius: 9px;
+      font-size: 0.84rem; font-weight: 500; outline: none;
+    }
+    .fld-inp:focus { border-color: var(--accent); }
+
+    /* Segmented & Layout Pills */
+    .seg {
+      display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2);
+      border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px;
+    }
+    .seg button {
+      background: none; border: none; color: var(--text-2); padding: 8px 10px;
+      border-radius: 7px; font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: 0.14s;
+    }
+    .seg button.active { background: var(--accent); color: #fff; font-weight: 700; }
+
+    .layout-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .lay-btn {
+      background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 10px;
+      padding: 8px 4px; color: var(--text-2); cursor: pointer; transition: 0.14s;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .lay-btn b { font-size: 0.82rem; color: var(--text); }
+    .lay-btn span { font-size: 0.64rem; color: var(--muted); }
+    .lay-btn:hover { border-color: var(--accent); }
+    .lay-btn.active { background: var(--accent-soft); border-color: var(--accent); }
+    .lay-btn.active b, .lay-btn.active span { color: var(--accent); }
+
+    /* Folder Cache Box */
+    .cache-card {
+      background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 12px;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border-radius: 999px; font-size: 0.69rem; font-weight: 700; white-space: nowrap;
+    }
+    .p-ok { background: var(--ok-soft); color: var(--ok); }
+    .p-warn { background: var(--warn-soft); color: var(--warn); }
+    .p-info { background: var(--accent-soft); color: var(--accent); }
+    .p-muted { background: var(--surface-3); color: var(--text-2); }
+
+    /* Column Checklist */
+    .col-list {
+      max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+      padding-right: 4px;
+    }
+    .col-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px;
+      padding: 7px 10px; font-size: 0.8rem;
+    }
+    .col-item label { display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; min-width: 0; }
+    .col-item input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+    .col-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .col-move { display: flex; gap: 3px; }
+    .col-move button {
+      background: var(--surface-3); border: none; color: var(--text-2); width: 22px; height: 22px;
+      border-radius: 5px; cursor: pointer; font-size: 0.7rem; display: flex; align-items: center; justify-content: center;
+    }
+    .col-move button:hover { color: var(--text); background: var(--accent-soft); }
+
+    /* Right Panel: Preview & Engine */
+    .right-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+    /* Stats & Progress Bar */
+    .stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .stat-box {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+      padding: 13px 16px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .stat-lbl { font-size: 0.68rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .stat-val { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    /* Progress Panel */
+    .prog-panel {
+      display: none; background: var(--surface); border: 1px solid var(--accent);
+      border-radius: 16px; padding: 18px 20px; flex-direction: column; gap: 12px;
+    }
+    .prog-panel.show { display: flex; }
+    .prog-track { width: 100%; height: 9px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .prog-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; transition: width 0.15s ease; }
+    .prog-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.78rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+    /* Live A4 Page 1 Preview */
+    .preview-shell {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+      padding: 18px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .preview-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .a4-wrap { display: flex; justify-content: center; background: var(--surface-2); border-radius: 12px; padding: 18px; overflow: auto; }
+    .a4-page {
+      background: #FFFFFF; color: #0F172A; border-radius: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      padding: 16px; display: flex; flex-direction: column; gap: 10px; transition: width 0.2s, aspect-ratio 0.2s;
+    }
+    .a4-page.portrait { width: 540px; aspect-ratio: 210 / 297; }
+    .a4-page.landscape { width: 720px; aspect-ratio: 297 / 210; }
+    .a4-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; font-size: 0.72rem; color: #475569; font-weight: 700;
+    }
+    .a4-grid { flex: 1; display: grid; gap: 8px; min-height: 0; }
+
+    /* Preview Cards */
+    .pv-card {
+      border: 1px solid #CBD5E1; border-radius: 6px; padding: 6px; background: #fff;
+      overflow: hidden; display: flex; gap: 8px; min-height: 0; min-width: 0;
+    }
+    .pv-card.side { flex-direction: row; align-items: center; }
+    .pv-card.stack { flex-direction: column; align-items: stretch; }
+    .pv-img {
+      background: #F4F2ED; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+      overflow: hidden; position: relative;
+    }
+    .pv-card.side .pv-img { width: 54%; height: 100%; flex-shrink: 0; }
+    .pv-card.stack .pv-img { width: 100%; flex: 1; min-height: 0; }
+    .pv-img img { width: 100%; height: 100%; object-fit: contain; padding: 3px; mix-blend-mode: multiply; }
+    .pv-det {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+      overflow: hidden; justify-content: center;
+    }
+    .pv-card.stack .pv-det { flex: 0 0 auto; padding-top: 3px; border-top: 1px solid #F1F5F9; }
+    .pv-code { font-weight: 800; font-size: 0.72rem; color: #0F172A; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pv-line { font-size: 0.62rem; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+    .pv-line b { color: #0F172A; }
+
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: var(--surface-3); color: var(--text); border: 1px solid var(--line-strong);
+      padding: 10px 18px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+      box-shadow: var(--shadow); z-index: 9999; opacity: 0; pointer-events: none; transition: 0.2s;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 1020px) {
+      .workspace { grid-template-columns: 1fr; padding: 14px; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      .a4-page.portrait, .a4-page.landscape { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">PDF</div>
+      <div>
+        <div class="brand-title">Visual PDF Catalog Builder</div>
+        <div class="brand-sub">Flexible Excel → Local Cache + High-Speed Jewbridge PDF Engine</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button class="btn btn-sm" id="btnTheme" onclick="toggleTheme()">Light Mode</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- ==================== LEFT CONTROLS PANEL ==================== -->
+    <section class="panel">
+      <!-- 1. Excel Upload -->
+      <div>
+        <div class="sec-title"><span>1. Source Spreadsheet</span><span id="sheetInfo" style="color:var(--accent);"></span></div>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleFile(this.files[0])">
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <div class="drop-title">Drop Excel or CSV file here</div>
+          <div class="drop-sub">Reads Variant Code + all other columns automatically</div>
+        </div>
+
+        <div class="file-loaded-box" id="fileLoadedBox">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <b id="fileNameLbl" style="font-size:0.84rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">-</b>
+            <button class="btn btn-sm" onclick="document.getElementById('fileInput').click()">Change</button>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label class="fld-lbl">Variant Column</label>
+              <select class="fld-inp" id="varColSel" onchange="rebuildDataset()"></select>
+            </div>
+            <div>
+              <label class="fld-lbl">Design Column (Optional)</label>
+              <select class="fld-inp" id="desColSel" onchange="rebuildDataset()"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Local Image Cache Folder -->
+      <div>
+        <div class="sec-title"><span>2. Local Image Folder (By Design)</span><span class="pill p-muted" id="folderBadge">Not Linked</span></div>
+        <div class="cache-card">
+          <div style="font-size:0.76rem; color:var(--text-2); line-height:1.45;">
+            Link a local folder on your PC (e.g. your 80k images folder). Existing <b>{DESIGN}.jpg</b> files load instantly; missing designs download from Jewbridge and auto-save there.
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary" onclick="linkLocalFolder()">Link Local Folder</button>
+            <button class="btn btn-sm" id="btnUnlinkFolder" style="display:none;" onclick="unlinkLocalFolder()">Unlink</button>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.76rem; color:var(--text-2); cursor:pointer;">
+            <input type="checkbox" id="chkAutoSave" checked style="accent-color:var(--accent); width:15px; height:15px;">
+            Auto-save newly downloaded images to linked folder
+          </label>
+        </div>
+      </div>
+
+      <!-- 3. Grouping Mode -->
+      <div>
+        <div class="sec-title"><span>3. Grouping Mode</span></div>
+        <div class="seg">
+          <button id="grpDesign" class="active" onclick="setGroupMode('design')">Group by Design</button>
+          <button id="grpVariant" onclick="setGroupMode('variant')">Every Variant</button>
+        </div>
+      </div>
+
+      <!-- 4. Layout & Alignment -->
+      <div>
+        <div class="sec-title"><span>4. PDF Grid &amp; Card Alignment</span></div>
+        <div class="layout-grid">
+          <button class="lay-btn" id="lay-1x1" onclick="setLayout('1x1')"><b>1×1</b><span>1 / pg</span></button>
+          <button class="lay-btn" id="lay-1x2" onclick="setLayout('1x2')"><b>1×2</b><span>2 / pg</span></button>
+          <button class="lay-btn active" id="lay-2x2" onclick="setLayout('2x2')"><b>2×2</b><span>4 / pg</span></button>
+          <button class="lay-btn" id="lay-3x3" onclick="setLayout('3x3')"><b>3×3</b><span>9 / pg</span></button>
+          <button class="lay-btn" id="lay-4x4" onclick="setLayout('4x4')"><b>4×4</b><span>16 / pg</span></button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+          <div>
+            <label class="fld-lbl">Details Position</label>
+            <select class="fld-inp" id="cardStyleSel" onchange="renderPreview()">
+              <option value="side">Left Image / Right Details</option>
+              <option value="stack">Top Image / Bottom Details</option>
+            </select>
+          </div>
+          <div>
+            <label class="fld-lbl">Page Orientation</label>
+            <select class="fld-inp" id="orientSel" onchange="renderPreview()">
+              <option value="l">Landscape (A4)</option>
+              <option value="p">Portrait (A4)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Dynamic Columns to Include -->
+      <div>
+        <div class="sec-title">
+          <span>5. Headers to Include in PDF</span>
+          <span style="display:flex; gap:8px;">
+            <a href="#" style="color:var(--accent); text-decoration:none; font-size:0.7rem;" onclick="event.preventDefault(); toggleAllCols(true)">All</a>
+            <a href="#" style="color:var(--err); text-decoration:none; font-size:0.7rem;" onclick="event.preventDefault(); toggleAllCols(false)">None</a>
+          </span>
+        </div>
+        <div class="col-list" id="colList">
+          <div style="font-size:0.78rem; color:var(--muted); padding:10px; text-align:center;">Upload an Excel file to pick headers.</div>
+        </div>
+      </div>
+
+      <!-- 6. Speed & Export Options -->
+      <div>
+        <div class="sec-title"><span>6. Export &amp; Speed Settings</span></div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <label class="fld-lbl">PDF Header Title</label>
+            <input type="text" class="fld-inp" id="pdfTitleInp" value="Product Visual Catalog" oninput="renderPreview()">
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label class="fld-lbl">Parallel Workers</label>
+              <select class="fld-inp" id="workersSel">
+                <option value="8">8 (Balanced)</option>
+                <option value="16" selected>16 (Fast)</option>
+                <option value="24">24 (Max Speed)</option>
+              </select>
+            </div>
+            <div>
+              <label class="fld-lbl">Missing Images</label>
+              <select class="fld-inp" id="missingSel">
+                <option value="skip">Skip Card</option>
+                <option value="placeholder" selected>Show Placeholder</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RIGHT PREVIEW & PROGRESS PANEL ==================== -->
+    <section class="right-stack">
+      <div class="stats-row">
+        <div class="stat-box"><span class="stat-lbl">Excel Rows</span><span class="stat-val" id="stRows">0</span></div>
+        <div class="stat-box"><span class="stat-lbl">PDF Cards</span><span class="stat-val" id="stCards" style="color:var(--accent);">0</span></div>
+        <div class="stat-box"><span class="stat-lbl">Unique Designs</span><span class="stat-val" id="stDesigns">0</span></div>
+        <div class="stat-box"><span class="stat-lbl">Est. Pages</span><span class="stat-val" id="stPages">0</span></div>
+      </div>
+
+      <!-- Live Progress Panel -->
+      <div class="prog-panel" id="progPanel">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <b id="progTitle" style="font-size:0.92rem;">Processing images...</b>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-sm" id="btnDlMissing" style="display:none;" onclick="downloadMissingCsv()">Download Missing CSV</button>
+            <button class="btn btn-sm btn-danger" id="btnCancel" onclick="cancelRun()">Cancel</button>
+          </div>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+        <div class="prog-meta">
+          <span id="progCounts">0 / 0 designs</span>
+          <span>Local Cache: <b id="cntLocal" style="color:var(--ok);">0</b> • Downloaded: <b id="cntNet" style="color:var(--accent);">0</b> • Missing: <b id="cntMiss" style="color:var(--warn);">0</b></span>
+          <span id="progSpeed">-</span>
+        </div>
+      </div>
+
+      <!-- Page 1 Live Preview + Generate Action -->
+      <div class="preview-shell">
+        <div class="preview-head">
+          <div>
+            <div style="font-size:0.96rem; font-weight:800;">Page 1 Live Preview</div>
+            <div style="font-size:0.74rem; color:var(--muted);" id="pvSub">Upload a file to preview layout and selected columns</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn" id="btnSyncOnly" disabled onclick="runEngine(true)" title="Download & save missing images to your linked local folder without building a PDF">Sync Folder Only</button>
+            <button class="btn btn-primary" id="btnGenPdf" disabled onclick="runEngine(false)">Generate PDF</button>
+          </div>
+        </div>
+
+        <div class="a4-wrap">
+          <div class="a4-page landscape" id="a4Preview">
+            <div class="a4-hdr">
+              <span id="pvHdrTitle">Product Visual Catalog</span>
+              <span id="pvHdrRight">Page 1</span>
+            </div>
+            <div class="a4-grid" id="a4Grid">
+              <div style="grid-column:1/-1; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:0.84rem;">
+                Upload an Excel file on the left to preview your PDF cards
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const JEWBRIDGE_BASE = "https://jewbridge.titanjew.in/CatalogImages/api/ImageFetch/?Type=ProductImages&ImageName=";
+
+    // State
+    let rawHeaders = [];
+    let rawRows = [];          // array of objects { colName: val }
+    let selectedCols = [];     // ordered array of { key, label, checked }
+    let groupMode = "design";  // "design" | "variant"
+    let layoutKey = "2x2";     // "1x1" | "1x2" | "2x2" | "3x3" | "4x4"
+    let cards = [];            // compiled card items for PDF
+    let dirHandle = null;      // FileSystemDirectoryHandle for local cache
+    let isRunning = false;
+    let cancelRequested = false;
+    let lastMissingDesigns = [];
+    let toastTimer = null;
+
+    const LAYOUTS = {
+      "1x1": { cols: 1, rows: 1, defaultStyle: "side",  defaultOrient: "l", imgPx: 900 },
+      "1x2": { cols: 1, rows: 2, defaultStyle: "side",  defaultOrient: "p", imgPx: 700 },
+      "2x2": { cols: 2, rows: 2, defaultStyle: "side",  defaultOrient: "l", imgPx: 620 },
+      "3x3": { cols: 3, rows: 3, defaultStyle: "stack", defaultOrient: "p", imgPx: 440 },
+      "4x4": { cols: 4, rows: 4, defaultStyle: "stack", defaultOrient: "p", imgPx: 340 }
+    };
+
+    // ================= THEME & TOAST =================
+    (function init() {
+      const th = localStorage.getItem("pdf_theme") || "dark";
+      document.documentElement.setAttribute("data-theme", th);
+      document.getElementById("btnTheme").innerText = th === "dark" ? "Light Mode" : "Dark Mode";
+      setupDropzone();
+    })();
+
+    function toggleTheme() {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("pdf_theme", next);
+      document.getElementById("btnTheme").innerText = next === "dark" ? "Light Mode" : "Dark Mode";
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.innerText = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function setupDropzone() {
+      const dz = document.getElementById("dropzone");
+      ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
+      ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
+      dz.addEventListener("drop", e => { if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+    }
+
+    // ================= LOCAL FOLDER CACHE (FILE SYSTEM ACCESS API) =================
+    async function linkLocalFolder() {
+      if (!window.showDirectoryPicker) {
+        alert("Your browser does not support direct local folder access. Please use Google Chrome or Microsoft Edge on Windows.");
+        return;
+      }
+      try {
+        dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        const badge = document.getElementById("folderBadge");
+        badge.className = "pill p-ok";
+        badge.innerText = `Linked: ${dirHandle.name}`;
+        document.getElementById("btnUnlinkFolder").style.display = "inline-flex";
+        updateActionButtons();
+        showToast(`Linked local folder: ${dirHandle.name}`);
+      } catch (e) {
+        if (e.name !== "AbortError") showToast("Could not link folder: " + e.message);
+      }
+    }
+
+    function unlinkLocalFolder() {
+      dirHandle = null;
+      const badge = document.getElementById("folderBadge");
+      badge.className = "pill p-muted";
+      badge.innerText = "Not Linked";
+      document.getElementById("btnUnlinkFolder").style.display = "none";
+      updateActionButtons();
+      showToast("Local folder unlinked");
+    }
+
+    async function readDesignFromFolder(design) {
+      if (!dirHandle) return null;
+      const exts = [".jpg", ".JPG", ".jpeg", ".webp", ".png"];
+      for (const ext of exts) {
+        try {
+          const fh = await dirHandle.getFileHandle(design + ext);
+          const file = await fh.getFile();
+          if (file.size > 800) return file;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    async function saveDesignToFolder(design, blob) {
+      if (!dirHandle || !document.getElementById("chkAutoSave").checked) return;
+      try {
+        const fh = await dirHandle.getFileHandle(`${design}.jpg`, { create: true });
+        const writable = await fh.createWritable();
+        await writable.write(blob);
+        await writable.close();
+      } catch (e) {
+        console.warn("Save to folder failed for", design, e);
+      }
+    }
+
+    // ================= EXCEL / CSV PARSING =================
+    async function handleFile(file) {
+      if (!file) return;
+      try {
+        const ab = await file.arrayBuffer();
+        const wb = XLSX.read(ab, { type: "array" });
+        const sheetName = wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
+        if (!matrix || matrix.length < 2) return alert("The uploaded file appears to be empty.");
+
+        // Clean header names
+        rawHeaders = matrix[0].map((h, i) => String(h ?? "").trim() || `Column_${i + 1}`);
+        rawRows = [];
+        for (let r = 1; r < matrix.length; r++) {
+          const row = matrix[r];
+          if (!row || row.every(v => v === "" || v === null || v === undefined)) continue;
+          const obj = {};
+          for (let c = 0; c < rawHeaders.length; c++) {
+            obj[rawHeaders[c]] = row[c] === undefined || row[c] === null ? "" : row[c];
+          }
+          rawRows.push(obj);
+        }
+
+        // Populate Variant & Design column selectors
+        const varSel = document.getElementById("varColSel");
+        const desSel = document.getElementById("desColSel");
+        varSel.innerHTML = rawHeaders.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("");
+        desSel.innerHTML = `<option value="">Auto (Digits 3–9)</option>` + rawHeaders.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join("");
+
+        // Auto-detect Variant column
+        const varMatch = rawHeaders.find(h => /^(variant|variant\s*code|sku|item\s*code|itemcode|product\s*code)$/i.test(h))
+                      || rawHeaders.find(h => /variant|sku|item/i.test(h))
+                      || rawHeaders[0];
+        varSel.value = varMatch;
+
+        // Auto-detect Design column if explicitly present
+        const desMatch = rawHeaders.find(h => /^design(\s*code)?$/i.test(h));
+        if (desMatch) desSel.value = desMatch;
+
+        // Build flexible column checklist (every column in the Excel file)
+        selectedCols = rawHeaders.map(h => ({
+          key: h,
+          label: h,
+          checked: true
+        }));
+
+        document.getElementById("dropzone").style.display = "none";
+        document.getElementById("fileLoadedBox").classList.add("show");
+        document.getElementById("fileNameLbl").innerText = file.name;
+        document.getElementById("sheetInfo").innerText = `${rawRows.length.toLocaleString("en-IN")} rows`;
+        document.getElementById("pdfTitleInp").value = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+
+        renderColumnChecklist();
+        rebuildDataset();
+        showToast(`Loaded ${rawRows.length.toLocaleString("en-IN")} rows`);
+      } catch (err) {
+        console.error(err);
+        alert("Failed to read Excel file: " + (err.message || err));
+      }
+    }
+
+    function extractDesign(variant, explicitDesign) {
+      const d = String(explicitDesign ?? "").trim().toUpperCase();
+      if (d) return d;
+      const v = String(variant ?? "").trim().toUpperCase();
+      if (v.length >= 9) return v.slice(2, 9);
+      return v;
+    }
+
+    function formatGroupedValues(values) {
+      const clean = values.map(v => String(v ?? "").trim()).filter(v => v !== "");
+      if (!clean.length) return "-";
+      const uniq = Array.from(new Set(clean));
+      if (uniq.length === 1) return uniq[0];
+
+      // Check if all numeric -> show clean min - max range
+      const nums = uniq.map(v => Number(v.replace(/,/g, "")));
+      if (nums.every(n => !Number.isNaN(n))) {
+        const mn = Math.min(...nums), mx = Math.max(...nums);
+        const fmt = n => Number.isInteger(n) ? n.toLocaleString("en-IN") : Number(n.toFixed(3)).toString();
+        return mn === mx ? fmt(mn) : `${fmt(mn)} – ${fmt(mx)}`;
+      }
+      if (uniq.length <= 3) return uniq.join(", ");
+      return `${uniq.slice(0, 3).join(", ")} (+${uniq.length - 3})`;
+    }
+
+    function rebuildDataset() {
+      const varCol = document.getElementById("varColSel").value;
+      const desCol = document.getElementById("desColSel").value;
+
+      const valid = [];
+      for (const r of rawRows) {
+        const v = String(r[varCol] ?? "").trim().toUpperCase();
+        const d = extractDesign(v, desCol ? r[desCol] : "");
+        if (!d && !v) continue;
+        valid.push({ variant: v || d, design: d || v, raw: r });
+      }
+
+      const uniqueDesSet = new Set(valid.map(x => x.design));
+
+      if (groupMode === "design") {
+        const map = new Map();
+        for (const item of valid) {
+          let g = map.get(item.design);
+          if (!g) { g = { design: item.design, title: item.design, count: 0, rows: [] }; map.set(item.design, g); }
+          g.count++;
+          g.rows.push(item.raw);
+        }
+        cards = Array.from(map.values()).map(g => {
+          const fields = {};
+          for (const h of rawHeaders) {
+            fields[h] = formatGroupedValues(g.rows.map(r => r[h]));
+          }
+          return { design: g.design, title: g.design, subBadge: g.count > 1 ? `${g.count} variants` : "", fields };
+        });
+      } else {
+        cards = valid.map(item => {
+          const fields = {};
+          for (const h of rawHeaders) {
+            const val = item.raw[h];
+            fields[h] = (val === "" || val === null || val === undefined) ? "-" : String(val).trim();
+          }
+          return { design: item.design, title: item.variant, subBadge: "", fields };
+        });
+      }
+
+      document.getElementById("stRows").innerText = valid.length.toLocaleString("en-IN");
+      document.getElementById("stCards").innerText = cards.length.toLocaleString("en-IN");
+      document.getElementById("stDesigns").innerText = uniqueDesSet.size.toLocaleString("en-IN");
+      updatePageEstimate();
+      updateActionButtons();
+      renderPreview();
+    }
+
+    function updateActionButtons() {
+      document.getElementById("btnGenPdf").disabled = cards.length === 0 || isRunning;
+      document.getElementById("btnSyncOnly").disabled = cards.length === 0 || !dirHandle || isRunning;
+    }
+
+    // ================= COLUMN CHECKLIST =================
+    function renderColumnChecklist() {
+      const wrap = document.getElementById("colList");
+      wrap.innerHTML = selectedCols.map((c, idx) => `
+        <div class="col-item">
+          <label>
+            <input type="checkbox" ${c.checked ? "checked" : ""} onchange="selectedCols[${idx}].checked=this.checked; renderPreview();">
+            <span class="col-name" title="${esc(c.label)}">${esc(c.label)}</span>
+          </label>
+          <div class="col-move">
+            <button type="button" onclick="moveCol(${idx}, -1)" title="Move up">↑</button>
+            <button type="button" onclick="moveCol(${idx}, 1)" title="Move down">↓</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function moveCol(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= selectedCols.length) return;
+      const tmp = selectedCols[idx];
+      selectedCols[idx] = selectedCols[target];
+      selectedCols[target] = tmp;
+      renderColumnChecklist();
+      renderPreview();
+    }
+
+    function toggleAllCols(state) {
+      selectedCols.forEach(c => { c.checked = state; });
+      renderColumnChecklist();
+      renderPreview();
+    }
+
+    // ================= LAYOUT & GROUPING CONTROLS =================
+    function setGroupMode(mode) {
+      groupMode = mode;
+      document.getElementById("grpDesign").classList.toggle("active", mode === "design");
+      document.getElementById("grpVariant").classList.toggle("active", mode === "variant");
+      if (rawRows.length) rebuildDataset();
+    }
+
+    function setLayout(key) {
+      layoutKey = key;
+      Object.keys(LAYOUTS).forEach(k => document.getElementById(`lay-${k}`).classList.toggle("active", k === key));
+      const cfg = LAYOUTS[key];
+      document.getElementById("cardStyleSel").value = cfg.defaultStyle;
+      document.getElementById("orientSel").value = cfg.defaultOrient;
+      updatePageEstimate();
+      renderPreview();
+    }
+
+    function updatePageEstimate() {
+      const cfg = LAYOUTS[layoutKey];
+      const perPage = cfg.cols * cfg.rows;
+      const pgs = cards.length ? Math.ceil(cards.length / perPage) : 0;
+      document.getElementById("stPages").innerText = pgs.toLocaleString("en-IN");
+    }
+
+    // ================= LIVE PAGE 1 PREVIEW =================
+    function renderPreview() {
+      const cfg = LAYOUTS[layoutKey];
+      const style = document.getElementById("cardStyleSel").value;
+      const orient = document.getElementById("orientSel").value;
+      const title = document.getElementById("pdfTitleInp").value.trim() || "Product Visual Catalog";
+
+      const pageEl = document.getElementById("a4Preview");
+      pageEl.className = `a4-page ${orient === "l" ? "landscape" : "portrait"}`;
+      document.getElementById("pvHdrTitle").innerText = title;
+
+      const perPage = cfg.cols * cfg.rows;
+      const totalPages = cards.length ? Math.ceil(cards.length / perPage) : 1;
+      document.getElementById("pvHdrRight").innerText = `Page 1 of ${totalPages}`;
+      document.getElementById("pvSub").innerText = cards.length
+        ? `${layoutKey} (${perPage}/page) • ${style === "side" ? "Left Image / Right Details" : "Top Image / Bottom Details"} • ${orient === "l" ? "Landscape" : "Portrait"}`
+        : "Upload a file to preview layout and selected columns";
+
+      const grid = document.getElementById("a4Grid");
+      grid.style.gridTemplateColumns = `repeat(${cfg.cols}, minmax(0, 1fr))`;
+      grid.style.gridTemplateRows = `repeat(${cfg.rows}, minmax(0, 1fr))`;
+
+      if (!cards.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1; display:flex; align-items:center; justify-content:center; color:#94A3B8; font-size:0.84rem;">Upload an Excel file on the left to preview your PDF cards</div>`;
+        return;
+      }
+
+      const activeCols = selectedCols.filter(c => c.checked);
+      const maxPreviewLines = layoutKey === "4x4" ? 3 : (layoutKey === "3x3" ? 4 : 8);
+      const sample = cards.slice(0, perPage);
+
+      grid.innerHTML = sample.map(card => {
+        const linesHtml = activeCols.slice(0, maxPreviewLines).map(c =>
+          `<div class="pv-line"><b>${esc(c.label)}:</b> ${esc(card.fields[c.key] ?? "-")}</div>`
+        ).join("");
+        const imgUrl = `${JEWBRIDGE_BASE}${card.design}.jpg`;
+        return `
+          <div class="pv-card ${style}">
+            <div class="pv-img">
+              <img src="${imgUrl}" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${JEWBRIDGE_BASE}${card.design}.JPG';}else{this.style.display='none';}" decoding="async">
+            </div>
+            <div class="pv-det">
+              <div class="pv-code">${esc(card.title)}${card.subBadge ? ` <span style="font-weight:600;color:#2563EB;font-size:0.62rem;">(${card.subBadge})</span>` : ""}</div>
+              ${linesHtml}
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    // ================= HIGH-SPEED IMAGE FETCHER + LOCAL CACHE =================
+    async function blobToResizedJpegDataUrl(blob, maxDim, quality = 0.80) {
+      const bmp = await createImageBitmap(blob);
+      let w = bmp.width, h = bmp.height;
+      if (w > maxDim || h > maxDim) {
+        const r = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * r));
+        h = Math.max(1, Math.round(h * r));
+      }
+      const cvs = document.createElement("canvas");
+      cvs.width = w; cvs.height = h;
+      const ctx = cvs.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(bmp, 0, 0, w, h);
+      bmp.close();
+      return { dataUrl: cvs.toDataURL("image/jpeg", quality), w, h };
+    }
+
+    function loadViaImgTagToBlob(url, timeoutMs = 9000) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        const tid = setTimeout(() => reject(new Error("Timeout")), timeoutMs);
+        img.onload = () => {
+          clearTimeout(tid);
+          try {
+            const cvs = document.createElement("canvas");
+            cvs.width = img.naturalWidth || 400;
+            cvs.height = img.naturalHeight || 400;
+            const ctx = cvs.getContext("2d");
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(0, 0, cvs.width, cvs.height);
+            ctx.drawImage(img, 0, 0);
+            cvs.toBlob(b => b ? resolve(b) : reject(new Error("Blob err")), "image/jpeg", 0.9);
+          } catch (e) { reject(e); }
+        };
+        img.onerror = () => { clearTimeout(tid); reject(new Error("Img err")); };
+        img.src = url;
+      });
+    }
+
+    async function fetchJewbridgeBlob(design) {
+      const urls = [`${JEWBRIDGE_BASE}${design}.jpg`, `${JEWBRIDGE_BASE}${design}.JPG`];
+      for (const u of urls) {
+        // Attempt 1: Fast direct fetch (gets exact original bytes)
+        try {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 9000);
+          const resp = await fetch(u, { mode: "cors", signal: ctrl.signal });
+          clearTimeout(tid);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            if (blob.size > 1200 && blob.type.startsWith("image")) return blob;
+          }
+        } catch (_) {}
+
+        // Attempt 2: Image tag + anonymous CORS canvas fallback
+        try {
+          const blob = await loadViaImgTagToBlob(u, 9000);
+          if (blob && blob.size > 1200) return blob;
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function cancelRun() {
+      cancelRequested = true;
+      document.getElementById("progTitle").innerText = "Cancelling...";
+    }
+
+    function downloadMissingCsv() {
+      if (!lastMissingDesigns.length) return;
+      const csv = "Design\n" + lastMissingDesigns.join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Missing_Images_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
+    // ================= MAIN ENGINE (SYNC + PDF BUILDER) =================
+    async function runEngine(syncOnly = false) {
+      if (!cards.length || isRunning) return;
+      isRunning = true;
+      cancelRequested = false;
+      lastMissingDesigns = [];
+      updateActionButtons();
+
+      const cfg = LAYOUTS[layoutKey];
+      const workers = parseInt(document.getElementById("workersSel").value, 10) || 16;
+      const uniqueDesigns = Array.from(new Set(cards.map(c => c.design)));
+
+      const panel = document.getElementById("progPanel");
+      panel.classList.add("show");
+      document.getElementById("btnDlMissing").style.display = "none";
+      document.getElementById("btnCancel").style.display = "inline-flex";
+      document.getElementById("progTitle").innerText = syncOnly
+        ? `Syncing ${uniqueDesigns.length.toLocaleString("en-IN")} designs to local folder...`
+        : `Fetching ${uniqueDesigns.length.toLocaleString("en-IN")} unique designs...`;
+
+      let done = 0, cntLocal = 0, cntNet = 0, cntMiss = 0;
+      const imgDataMap = new Map(); // design -> { dataUrl, w, h }
+      const t0 = performance.now();
+
+      function updateProgressUI() {
+        const pct = Math.round((done / uniqueDesigns.length) * 100);
+        document.getElementById("progFill").style.width = `${pct}%`;
+        document.getElementById("progCounts").innerText = `${done.toLocaleString("en-IN")} / ${uniqueDesigns.length.toLocaleString("en-IN")} designs (${pct}%)`;
+        document.getElementById("cntLocal").innerText = cntLocal.toLocaleString("en-IN");
+        document.getElementById("cntNet").innerText = cntNet.toLocaleString("en-IN");
+        document.getElementById("cntMiss").innerText = cntMiss.toLocaleString("en-IN");
+        const elapsed = (performance.now() - t0) / 1000;
+        if (elapsed > 0.5 && done > 0) {
+          const rate = done / elapsed;
+          const remSec = Math.max(0, Math.round((uniqueDesigns.length - done) / rate));
+          const eta = remSec > 60 ? `${Math.floor(remSec / 60)}m ${remSec % 60}s` : `${remSec}s`;
+          document.getElementById("progSpeed").innerText = `${rate.toFixed(1)} img/s • ETA ${eta}`;
+        }
+      }
+      updateProgressUI();
+
+      // Parallel Worker Pool
+      let cursor = 0;
+      async function workerLoop() {
+        while (!cancelRequested) {
+          const i = cursor++;
+          if (i >= uniqueDesigns.length) break;
+          const des = uniqueDesigns[i];
+
+          try {
+            // 1. Check local folder cache first (Instant!)
+            let blob = await readDesignFromFolder(des);
+            if (blob) {
+              cntLocal++;
+              if (!syncOnly) imgDataMap.set(des, await blobToResizedJpegDataUrl(blob, cfg.imgPx));
+            } else {
+              // 2. Fetch from Jewbridge
+              blob = await fetchJewbridgeBlob(des);
+              if (blob) {
+                cntNet++;
+                await saveDesignToFolder(des, blob);
+                if (!syncOnly) imgDataMap.set(des, await blobToResizedJpegDataUrl(blob, cfg.imgPx));
+              } else {
+                cntMiss++;
+                lastMissingDesigns.push(des);
+              }
+            }
+          } catch (_) {
+            cntMiss++;
+            lastMissingDesigns.push(des);
+          }
+
+          done++;
+          if (done % 4 === 0 || done === uniqueDesigns.length) updateProgressUI();
+        }
+      }
+
+      const pool = [];
+      for (let w = 0; w < Math.min(workers, uniqueDesigns.length); w++) pool.push(workerLoop());
+      await Promise.all(pool);
+
+      if (cancelRequested) {
+        document.getElementById("progTitle").innerText = `Cancelled at ${done} / ${uniqueDesigns.length} designs.`;
+        document.getElementById("btnCancel").style.display = "none";
+        isRunning = false;
+        updateActionButtons();
+        return;
+      }
+
+      if (lastMissingDesigns.length) document.getElementById("btnDlMissing").style.display = "inline-flex";
+
+      if (syncOnly) {
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        document.getElementById("progTitle").innerText = `Folder sync complete in ${secs}s (${cntNet} new saved, ${cntLocal} already cached)`;
+        document.getElementById("btnCancel").style.display = "none";
+        isRunning = false;
+        updateActionButtons();
+        showToast("Local folder synced!");
+        return;
+      }
+
+      // Build PDF
+      document.getElementById("progTitle").innerText = "Compiling PDF pages...";
+      await new Promise(r => setTimeout(r, 40));
+
+      try {
+        buildPdfDocument(imgDataMap);
+        const secs = ((performance.now() - t0) / 1000).toFixed(1);
+        document.getElementById("progTitle").innerText = `PDF ready! Generated in ${secs}s`;
+        showToast("PDF downloaded!");
+      } catch (e) {
+        console.error(e);
+        alert("PDF generation error: " + (e.message || e));
+        document.getElementById("progTitle").innerText = "PDF generation failed.";
+      } finally {
+        document.getElementById("btnCancel").style.display = "none";
+        isRunning = false;
+        updateActionButtons();
+      }
+    }
+
+    function buildPdfDocument(imgDataMap) {
+      const { jsPDF } = window.jspdf;
+      const cfg = LAYOUTS[layoutKey];
+      const style = document.getElementById("cardStyleSel").value;
+      const orient = document.getElementById("orientSel").value;
+      const skipMissing = document.getElementById("missingSel").value === "skip";
+      const pdfTitle = document.getElementById("pdfTitleInp").value.trim() || "Product Visual Catalog";
+      const activeCols = selectedCols.filter(c => c.checked);
+
+      const finalCards = skipMissing ? cards.filter(c => imgDataMap.has(c.design)) : cards;
+      if (!finalCards.length) return alert("No cards with images to export!");
+
+      const pdf = new jsPDF({ orientation: orient, unit: "mm", format: "a4", compress: true });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 9;
+      const hdrH = 9;
+      const gap = layoutKey === "4x4" ? 3.5 : (layoutKey === "3x3" ? 4.5 : 6);
+
+      const usableW = pageW - margin * 2;
+      const usableH = pageH - margin * 2 - hdrH;
+      const cardW = (usableW - gap * (cfg.cols - 1)) / cfg.cols;
+      const cardH = (usableH - gap * (cfg.rows - 1)) / cfg.rows;
+      const perPage = cfg.cols * cfg.rows;
+      const totalPages = Math.ceil(finalCards.length / perPage);
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      // Typography scale by density
+      const titleFs = layoutKey === "1x1" ? 16 : (layoutKey === "1x2" ? 13 : (layoutKey === "2x2" ? 10.5 : (layoutKey === "3x3" ? 8 : 6.8)));
+      const bodyFs  = layoutKey === "1x1" ? 10.5 : (layoutKey === "1x2" ? 9 : (layoutKey === "2x2" ? 7.8 : (layoutKey === "3x3" ? 6.4 : 5.4)));
+      const lineH   = bodyFs * 0.44;
+
+      function drawPageHeader(pNum) {
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(9.5);
+        pdf.setTextColor(30, 41, 59);
+        pdf.text(pdfTitle.slice(0, 75), margin, margin + 4.5);
+
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.setTextColor(100, 116, 139);
+        pdf.text(`${todayStr}  •  Page ${pNum} of ${totalPages}`, pageW - margin, margin + 4.5, { align: "right" });
+
+        pdf.setDrawColor(226, 232, 240);
+        pdf.setLineWidth(0.3);
+        pdf.line(margin, margin + 6.8, pageW - margin, margin + 6.8);
+      }
+
+      drawPageHeader(1);
+
+      for (let i = 0; i < finalCards.length; i++) {
+        const pageIdx = Math.floor(i / perPage);
+        const pos = i % perPage;
+        if (i > 0 && pos === 0) {
+          pdf.addPage();
+          drawPageHeader(pageIdx + 1);
+        }
+
+        const cCol = pos % cfg.cols;
+        const cRow = Math.floor(pos / cfg.cols);
+        const x = margin + cCol * (cardW + gap);
+        const y = margin + hdrH + cRow * (cardH + gap);
+
+        // Card frame
+        pdf.setDrawColor(203, 213, 225);
+        pdf.setLineWidth(0.3);
+        pdf.setFillColor(255, 255, 255);
+        pdf.roundedRect(x, y, cardW, cardH, 2.2, 2.2, "FD");
+
+        const card = finalCards[i];
+        const imgInfo = imgDataMap.get(card.design);
+        const pad = layoutKey === "4x4" ? 2 : 3.5;
+
+        let imgBoxX, imgBoxY, imgBoxW, imgBoxH;
+        let txtX, txtY, txtW, txtMaxY;
+
+        if (style === "side") {
+          // Left Image, Right Details
+          imgBoxW = (cardW - pad * 3) * 0.54;
+          imgBoxH = cardH - pad * 2;
+          imgBoxX = x + pad;
+          imgBoxY = y + pad;
+
+          txtX = imgBoxX + imgBoxW + pad;
+          txtY = y + pad + titleFs * 0.36;
+          txtW = cardW - imgBoxW - pad * 3;
+          txtMaxY = y + cardH - pad;
+
+          // Subtle vertical divider
+          pdf.setDrawColor(241, 245, 249);
+          pdf.line(imgBoxX + imgBoxW + pad * 0.5, y + pad, imgBoxX + imgBoxW + pad * 0.5, y + cardH - pad);
+        } else {
+          // Top Image, Bottom Details
+          const detRatio = layoutKey === "4x4" ? 0.36 : (layoutKey === "3x3" ? 0.34 : 0.30);
+          imgBoxW = cardW - pad * 2;
+          imgBoxH = (cardH - pad * 2.5) * (1 - detRatio);
+          imgBoxX = x + pad;
+          imgBoxY = y + pad;
+
+          txtX = x + pad;
+          txtY = imgBoxY + imgBoxH + pad * 0.7 + titleFs * 0.34;
+          txtW = cardW - pad * 2;
+          txtMaxY = y + cardH - pad * 0.6;
+
+          pdf.setDrawColor(241, 245, 249);
+          pdf.line(x + pad, imgBoxY + imgBoxH + pad * 0.35, x + cardW - pad, imgBoxY + imgBoxH + pad * 0.35);
+        }
+
+        // Draw aspect-preserved image inside imgBox
+        if (imgInfo) {
+          const scale = Math.min(imgBoxW / imgInfo.w, imgBoxH / imgInfo.h);
+          const dw = imgInfo.w * scale;
+          const dh = imgInfo.h * scale;
+          const dx = imgBoxX + (imgBoxW - dw) / 2;
+          const dy = imgBoxY + (imgBoxH - dh) / 2;
+          pdf.addImage(imgInfo.dataUrl, "JPEG", dx, dy, dw, dh, undefined, "FAST");
+        } else {
+          pdf.setFillColor(248, 250, 252);
+          pdf.rect(imgBoxX, imgBoxY, imgBoxW, imgBoxH, "F");
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(Math.max(6, bodyFs));
+          pdf.setTextColor(148, 163, 184);
+          pdf.text("No Image", imgBoxX + imgBoxW / 2, imgBoxY + imgBoxH / 2, { align: "center" });
+        }
+
+        // Card Title (Design or Variant)
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(titleFs);
+        pdf.setTextColor(15, 23, 42);
+        const titleTxt = card.subBadge ? `${card.title} (${card.subBadge})` : card.title;
+        const titleLines = pdf.splitTextToSize(titleTxt, txtW);
+        pdf.text(titleLines[0], txtX, txtY);
+
+        let cy = txtY + titleFs * 0.45 + (layoutKey === "4x4" ? 0.5 : 1.5);
+
+        // Selected Dynamic Columns
+        pdf.setFontSize(bodyFs);
+        for (const col of activeCols) {
+          if (cy > txtMaxY) break;
+          const val = card.fields[col.key] ?? "-";
+          const fullLine = `${col.label}: ${val}`;
+          const wrapped = pdf.splitTextToSize(fullLine, txtW);
+          const maxLinesForField = (layoutKey === "4x4" || layoutKey === "3x3") ? 1 : 2;
+          for (let ln = 0; ln < Math.min(wrapped.length, maxLinesForField); ln++) {
+            if (cy > txtMaxY) break;
+            pdf.setFont("helvetica", ln === 0 ? "normal" : "normal");
+            pdf.setTextColor(51, 65, 85);
+            pdf.text(wrapped[ln], txtX, cy);
+            cy += lineH;
+          }
+          cy += (layoutKey === "4x4" ? 0.3 : 0.9);
+        }
+      }
+
+      const safeTitle = pdfTitle.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 40) || "Catalog";
+      pdf.save(`${safeTitle}_${layoutKey}_${todayStr}.pdf`);
+    }
+  </script>
+</body>
+</html>
